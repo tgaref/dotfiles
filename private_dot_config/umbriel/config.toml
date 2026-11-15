@@ -199,7 +199,8 @@ natural_scroll = true
 # "Mod+T" = "spawn ghostty"
 "Mod+E" = "spawn emacsclient -c"
 # "Mod+B" = "spawn flatpak run org.mozilla.firefox"
-"Mod+B" = "spawn flatpak run app.zen_browser.zen"
+# "Mod+B" = "spawn flatpak run app.zen_browser.zen"
+"Mod+B" = "spawn flatpak run com.vivaldi.Vivaldi"
 
 # Keyboard layout
 "Mod+Space" = { action = "keyboard-layout-next", repeat = false }

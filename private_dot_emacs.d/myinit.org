@@ -17,7 +17,11 @@
   (setq scroll-step            1
         scroll-conservatively  10000)
 
-  (setq frame-title-format "%b - emacs")
+  (setq frame-title-format
+        '((:eval (if-let ((act (and (fboundp 'activities-current)
+                                    (activities-current))))
+                     (format "%s - %s" (activities-name-for act) (buffer-name))
+                   (buffer-name)))))
   (setq frame-resize-pixelwise t)
 
   ;; Set default browser via xdg-open (handles Flatpak Firefox)
@@ -505,7 +509,7 @@ Navigate slides with =C-<= and =C->=
              ([remap Info-search] . consult-info)
              ;; C-x bindings in `ctl-x-map'
              ("C-x M-:" . consult-complex-command)     ;; orig. repeat-complex-command
-             ("C-x b" . consult-buffer)                ;; orig. switch-to-buffer
+             ("C-x B" . consult-buffer)                ;; orig. switch-to-buffer
              ("C-x 4 b" . consult-buffer-other-window) ;; orig. switch-to-buffer-other-window
              ("C-x 5 b" . consult-buffer-other-frame)  ;; orig. switch-to-buffer-other-frame
              ("C-x t b" . consult-buffer-other-tab)    ;; orig. switch-to-buffer-other-tab
@@ -1889,9 +1893,9 @@ Navigate slides with =C-<= and =C->=
 
 #+END_SRC
 * mu4e
-#+BEGIN_SRC emacs-lisp :tangle no
+#+BEGIN_SRC emacs-lisp
       ;; 1. Pre-load the path so Emacs knows where to look
-      (add-to-list 'load-path "/usr/share/emacs/site-lisp/mu4e/")
+      (add-to-list 'load-path "~/.emacs.d/site-lisp/mu4e")
 
       (use-package mu4e
         :straight (:type built-in)
@@ -1902,12 +1906,13 @@ Navigate slides with =C-<= and =C->=
         :config
         ;; --- Global Settings ---
         (setq mu4e-maildir "~/Mail"
-              mu4e-get-mail-command "mbsync -a"
+              mu4e-mu-binary "/home/tgaref/.local/bin/mu"
+              mu4e-get-mail-command "/home/tgaref/.local/bin/mbsync -a"
               mu4e-update-interval 300
               mu4e-change-filenames-when-moving t
               message-send-mail-function 'message-send-mail-with-sendmail
               message-kill-buffer-on-exit t
-              sendmail-program "/usr/bin/msmtp")
+              sendmail-program "/home/tgaref/.local/bin/msmtp")
         ;; Don't add the 'T' (trash) flag, just move the file. 
         ;; This allows mbsync to handle the move naturally.
         (setq mu4e-trash-folder-uses-trash-flag nil)
@@ -2033,4 +2038,150 @@ Navigate slides with =C-<= and =C->=
 (with-eval-after-load 'mu4e-compose
   (define-key mu4e-compose-mode-map (kbd "C-c s") #'my-insert-signature-choice))
 
+;; Additional navigation keybindings ('.' for next, ',' for previous)
+(with-eval-after-load 'mu4e-headers
+  (define-key mu4e-headers-mode-map (kbd ".") #'mu4e-headers-next)
+  (define-key mu4e-headers-mode-map (kbd ",") #'mu4e-headers-prev))
+(with-eval-after-load 'mu4e-view
+  (define-key mu4e-view-mode-map (kbd ".") #'mu4e-view-headers-next)
+  (define-key mu4e-view-mode-map (kbd ",") #'mu4e-view-headers-prev))
+
 #+END_SRC        
+
+* Activities
+#+BEGIN_SRC emacs-lisp
+  (use-package beframe
+    :straight t
+    :init
+    ;; `activities.el' already manages creating frames per activity.
+    (setq beframe-functions-in-frames nil)
+    :bind
+    (("C-x b" . beframe-switch-buffer))
+    :config
+    (beframe-mode 1)
+    (define-key global-map (kbd "C-c f") #'beframe-prefix-map))
+
+  (defvar my/activity-cycle--buffers nil
+    "Snapshot of activity buffers for consecutive `my/activity-cycle-buffer' calls.")
+  (defvar my/activity-cycle--index 0
+    "Current index into `my/activity-cycle--buffers'.")
+
+  (defun my/activity--non-global-buffers ()
+    "Return live buffers for the current frame, excluding global and scratch buffers."
+    (let ((bufs (seq-remove
+                 (lambda (buf)
+                   (string-prefix-p "*scratch" (buffer-name buf)))
+                 (beframe--get-buffers-public-no-global (selected-frame)))))
+      (or bufs (beframe-buffer-list))))
+
+  (defun my/activity-toggle-last-buffer ()
+    "Toggle between the two most recently visited buffers in the current activity."
+    (interactive)
+    (let* ((bufs (remq (current-buffer) (my/activity--non-global-buffers)))
+           (prev (seq-find (lambda (entry) (memq (car entry) bufs))
+                           (window-prev-buffers)))
+           (target (or (car prev) (car bufs))))
+      (if target
+          (switch-to-buffer target)
+        (message "No other buffers in this activity"))))
+
+  (defun my/activity-cycle-buffer (&optional reverse)
+    "Cycle through buffers of the current activity/frame.
+  With prefix arg REVERSE, cycle backwards."
+    (interactive "P")
+    (unless (memq last-command '(my/activity-next-buffer
+                                 my/activity-prev-buffer
+                                 my/activity-cycle-buffer))
+      (setq my/activity-cycle--buffers (my/activity--non-global-buffers)
+            my/activity-cycle--index (or (seq-position my/activity-cycle--buffers (current-buffer)) 0)))
+    (setq my/activity-cycle--buffers (seq-filter #'buffer-live-p my/activity-cycle--buffers))
+    (let ((count (length my/activity-cycle--buffers)))
+      (if (<= count 1)
+          (message "No other buffers in this activity")
+        (setq my/activity-cycle--index
+              (mod (+ my/activity-cycle--index (if reverse -1 1)) count))
+        (switch-to-buffer (nth my/activity-cycle--index my/activity-cycle--buffers)))))
+
+  (defun my/activity-next-buffer ()
+    "Cycle forward to the next buffer in the current activity/frame."
+    (interactive)
+    (my/activity-cycle-buffer))
+
+  (defun my/activity-prev-buffer ()
+    "Cycle backward to the previous buffer in the current activity/frame."
+    (interactive)
+    (my/activity-cycle-buffer t))
+
+  (use-package activities
+    :straight t
+    :demand t
+    :init
+    (activities-mode)
+    ;; Keep `activities-tabs-mode' disabled to use one frame per activity.
+    ;; (activities-tabs-mode)
+
+    ;; Prevent `edebug' default bindings from interfering with `C-x C-a'.
+    (setq edebug-inhibit-emacs-lisp-mode-bindings t)
+    ;; Let `frame-title-format' control the frame title instead of `set-frame-name'.
+    (setq activities-set-frame-name nil)
+
+    :bind
+    (("C-x C-a C-n" . activities-new)
+     ("C-x C-a C-d" . activities-define)
+     ("C-x C-a C-a" . activities-resume)
+     ("C-x C-a C-s" . activities-suspend)
+     ("C-x C-a C-k" . activities-kill)
+     ("C-x C-a RET" . activities-switch)
+     ("C-x C-a b" . activities-switch-buffer)
+     ("C-x C-a g" . activities-revert)
+     ("C-x C-a l" . activities-list))
+    :bind*
+    (("<C-tab>" . my/activity-toggle-last-buffer)
+     ("C-<next>" . my/activity-next-buffer)
+     ("C-<prior>" . my/activity-prev-buffer)))
+
+  (defun my/activities-save-beframe-buffers (state)
+    "Store serialized `beframe' buffers of the current frame in STATE."
+    (when (bound-and-true-p beframe-mode)
+      (let* ((bufs (seq-filter #'buffer-live-p
+                               (beframe--get-buffers-public-no-global (selected-frame))))
+             (serialized
+              (delq nil
+                    (mapcar (lambda (buf)
+                              (when-let ((s (ignore-errors (activity--serialize buf))))
+                                (when (or (activities-buffer-bookmark s)
+                                          (activities-buffer-filename s))
+                                  s)))
+                            bufs))))
+        (setf (map-elt (activities-activity-state-etc state) 'beframe-buffers)
+              serialized)))
+    state)
+
+  (defun my/activities-restore-beframe-buffers (activity &rest args)
+    "Restore saved `beframe' buffers for ACTIVITY into its frame."
+    (let ((state (if (plist-member args :state)
+                     (plist-get args :state)
+                   'last)))
+      (when (and (bound-and-true-p beframe-mode) state)
+        (let* ((activity-state (if (or (eq state 'default)
+                                       (null (activities-activity-last activity)))
+                                   (activities-activity-default activity)
+                                 (activities-activity-last activity)))
+               (saved (when activity-state
+                        (map-elt (activities-activity-state-etc activity-state)
+                                 'beframe-buffers))))
+          (when saved
+            (activities-with activity
+              (let ((restored
+                     (save-window-excursion
+                       (delq nil
+                             (mapcar (lambda (s)
+                                       (let ((buf (ignore-errors (activities--deserialize s))))
+                                         (when (buffer-live-p buf) buf)))
+                                     saved)))))
+                (when restored
+                  (beframe--modify-buffer-list (selected-frame) :assume restored t)))))))))
+
+  (advice-add #'activities-state :filter-return #'my/activities-save-beframe-buffers)
+  (advice-add #'activities-set :after #'my/activities-restore-beframe-buffers)
+#+END_SRC

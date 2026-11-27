@@ -296,7 +296,8 @@ binds {
     Mod+E { spawn "emacsclient" "-c"; }
 //    Mod+B { spawn "flatpak" "run" "org.mozilla.firefox"; }
 //    Mod+B { spawn "flatpak" "run" "app.zen_browser.zen"; }
-    Mod+B { spawn "flatpak" "run" "com.vivaldi.Vivaldi"; }
+//    Mod+B { spawn "flatpak" "run" "com.vivaldi.Vivaldi"; }
+    Mod+B { spawn "flatpak" "run" "one.ablaze.floorp"; }
     
     // Noctalia specific key binds   
     // Launcher

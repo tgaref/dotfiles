@@ -191,7 +191,7 @@ natural_scroll = true
 
 # Applications and session
 "Mod+Return" = { action = "spawn kitty", repeat = false }
-"F1" = "spawn noctalia msg panel-toggle launcher"
+"Mod+R" = "spawn noctalia msg panel-toggle launcher"
 "Mod+Q" = { action = "window-close", repeat = false }
 "Mod+Shift+Q" = "spawn noctalia msg panel-toggle session"
 
@@ -200,7 +200,8 @@ natural_scroll = true
 "Mod+E" = "spawn emacsclient -c"
 # "Mod+B" = "spawn flatpak run org.mozilla.firefox"
 # "Mod+B" = "spawn flatpak run app.zen_browser.zen"
-"Mod+B" = "spawn flatpak run com.vivaldi.Vivaldi"
+# "Mod+B" = "spawn flatpak run com.vivaldi.Vivaldi"
+"Mod+B" = "spawn flatpak run one.ablaze.floorp"
 
 # Keyboard layout
 "Mod+Space" = { action = "keyboard-layout-next", repeat = false }
@@ -248,7 +249,7 @@ natural_scroll = true
 #"Mod+M" = { action = "window-toggle-maximize-to-edges", repeat = false }
 "Mod+Shift+M" = { action = "window-toggle-fullscreen", repeat = false }
 "Mod+M" = { action = "window-toggle-maximize", repeat = false }
-"Mod+R" = "window-cycle-primary-extent"
+# "Mod+R" = "window-cycle-primary-extent"
 "Mod+Shift+R" = "window-cycle-primary-extent-back"
 "Mod+Comma" = "window-consume-or-expel-left"
 "Mod+Period" = "window-consume-or-expel-right"
@@ -268,6 +269,7 @@ natural_scroll = true
 # "Mod+Ctrl+Page_Down" = "workspace-move-to-output-next"
 # "Mod+Ctrl+Page_Up" = "workspace-move-to-output-previous"
 # "Mod+Ctrl+W" = "workspace-move-to-output current WEB --output DP-1"
+"F1" = "workspace-switch 1"
 "Mod+1" = "workspace-switch 1"
 "Mod+2" = "workspace-switch 2"
 "Mod+3" = "workspace-switch 3"
@@ -299,6 +301,9 @@ natural_scroll = true
 "F2" = "scratchpad-toggle"
 "Mod+Ctrl+Space" = { action = "window-restore-from-scratchpad", repeat = false }
 "Mod+Tab" = "scratchpad-focus-next"
+
+[workspaces]
+back_and_forth = true
 
 # ==============================================================================
 # Layout

@@ -1,4 +1,3 @@
-
 #+STARTUP: overview indent
 
 * Quality of life
@@ -752,6 +751,15 @@ Navigate slides with =C-<= and =C->=
   	'shell-switcher-switch-buffer-other-window)
       (define-key shell-switcher-mode-map (kbd "C-c e")
   	'shell-switcher-new-shell)
+
+      ;; Spawn a fresh Ghostel terminal instead of eshell when no shells exist
+      (defun my/shell-switcher-make-ghostel ()
+        "Create a new Ghostel buffer for `shell-switcher'."
+        (require 'ghostel)
+        (let ((ghostel-mode-hook
+               (remq #'shell-switcher-manually-register-shell ghostel-mode-hook)))
+          (ghostel t)))
+      (setq shell-switcher-new-shell-function #'my/shell-switcher-make-ghostel)
 
       ;; Automatically register third-party terminals with shell-switcher
       (add-hook 'vterm-mode-hook #'shell-switcher-manually-register-shell)
@@ -1673,7 +1681,8 @@ Navigate slides with =C-<= and =C->=
          ";;    C-x C-f   : Find / Open File\n"
          ";;    C-x b     : Switch Buffer\n"
          ";;    C-x g     : Magit Status\n"
-         ";;    C-c r v   : Open vterm (multi-vterm)\n"
+         ";;    C-c v     : Open vterm \n"
+         ";;    C-c g     : Open ghostel \n"
          ";;    C-c s     : Switch to *scratch*\n"
          ";;    M-x       : Execute Command\n"
          ";; =========================================================\n\n"))
@@ -1959,12 +1968,15 @@ Navigate slides with =C-<= and =C->=
               '((:maildir "/gmail/Inbox"      :key ?g :name "Gmail")
                 (:maildir "/infomaniak/Inbox" :key ?i :name "Infomaniak")
                 (:maildir "/uoc/Inbox"        :key ?u :name "UoC")))
-        ;; Set papers as the default PDF viewer for email attachments
+        ;; Open MIME attachments automatically (A -> o) via `gio open`
+        (setq mu4e-view-open-program
+              (lambda (file)
+                (call-process "gio" nil 0 nil "open" file)))
+
+        ;; Set mailcap entry as well (used by Gnus/mm MIME commands)
         (with-eval-after-load 'mailcap
-          (mailcap-add-mailcap-entry "application" "pdf"
-                                     '((viewer . "papers %s")
-                                       (type . "application/pdf")
-                                       (test . window-system))))
+          (setq mailcap-prefer-mailcap-viewers t)
+          (mailcap-add "application/pdf" "gio open %s"))
         ;; Render HTML emails using standard fixed-width (monospace) font
         (setq shr-use-fonts nil)
         ;; (set-face-attribute 'variable-pitch nil 
@@ -2042,9 +2054,47 @@ Navigate slides with =C-<= and =C->=
 (with-eval-after-load 'mu4e-headers
   (define-key mu4e-headers-mode-map (kbd ".") #'mu4e-headers-next)
   (define-key mu4e-headers-mode-map (kbd ",") #'mu4e-headers-prev))
+(defun my-mu4e-view-browse-url ()
+  "Select and open any link (HTML or plain-text) in the current mu4e message."
+  (interactive)
+  (let ((links '())
+        (seen (make-hash-table :test 'equal))
+        (pos (point-min)))
+    (save-excursion
+      (while (< pos (point-max))
+        (let* ((url (or (get-text-property pos 'shr-url)
+                        (get-text-property pos 'mu4e-url)))
+               (next (or (next-single-property-change pos 'shr-url)
+                         (point-max)))
+               (next2 (or (next-single-property-change pos 'mu4e-url)
+                          (point-max)))
+               (end (min next next2)))
+          (when (and url (not (gethash url seen)))
+            (puthash url t seen)
+            (let* ((raw-label (string-trim
+                               (replace-regexp-in-string
+                                "[ \t\n\r]+" " "
+                                (buffer-substring-no-properties pos end))))
+                   (display (if (or (string-empty-p raw-label)
+                                    (string= raw-label url))
+                                url
+                              (format "%s  —  %s" raw-label url))))
+              (push (cons display url) links)))
+          (setq pos end))))
+    (if (null links)
+        (message "No links found in this message")
+      (let* ((ordered (nreverse links))
+             (choice (completing-read "Open link: " ordered nil t))
+             (url (cdr (assoc choice ordered))))
+        (when url
+          (if (string-prefix-p "mailto:" url)
+              (browse-url-mail url)
+            (browse-url url)))))))
+
 (with-eval-after-load 'mu4e-view
   (define-key mu4e-view-mode-map (kbd ".") #'mu4e-view-headers-next)
-  (define-key mu4e-view-mode-map (kbd ",") #'mu4e-view-headers-prev))
+  (define-key mu4e-view-mode-map (kbd ",") #'mu4e-view-headers-prev)
+  (define-key mu4e-view-mode-map (kbd "g") #'my-mu4e-view-browse-url))
 
 #+END_SRC        
 
@@ -2055,8 +2105,10 @@ Navigate slides with =C-<= and =C->=
     :init
     ;; `activities.el' already manages creating frames per activity.
     (setq beframe-functions-in-frames nil)
+    (setq beframe-create-frame-scratch-buffer t)
     :bind
-    (("C-x b" . beframe-switch-buffer))
+    (("C-x b" . beframe-switch-buffer)
+     ("C-x C-b" . beframe-buffer-menu))
     :config
     (beframe-mode 1)
     (define-key global-map (kbd "C-c f") #'beframe-prefix-map))
@@ -2158,7 +2210,9 @@ Navigate slides with =C-<= and =C->=
     state)
 
   (defun my/activities-restore-beframe-buffers (activity &rest args)
-    "Restore saved `beframe' buffers for ACTIVITY into its frame."
+    "Restore saved `beframe' buffers for ACTIVITY into its frame.
+  Clears any non-global buffers previously in the frame so unrelated
+  buffers do not leak into the activity."
     (let ((state (if (plist-member args :state)
                      (plist-get args :state)
                    'last)))
@@ -2169,18 +2223,40 @@ Navigate slides with =C-<= and =C->=
                                  (activities-activity-last activity)))
                (saved (when activity-state
                         (map-elt (activities-activity-state-etc activity-state)
-                                 'beframe-buffers))))
-          (when saved
-            (activities-with activity
-              (let ((restored
-                     (save-window-excursion
-                       (delq nil
-                             (mapcar (lambda (s)
-                                       (let ((buf (ignore-errors (activities--deserialize s))))
-                                         (when (buffer-live-p buf) buf)))
-                                     saved)))))
-                (when restored
-                  (beframe--modify-buffer-list (selected-frame) :assume restored t)))))))))
+                                 'beframe-buffers)))
+               (frame (activities--frame activity)))
+          (when (frame-live-p frame)
+            ;; Run after `activities--windows-set' (which also uses `run-at-time nil nil')
+            ;; so the activity's windows already display its restored buffers.
+            (run-at-time
+             nil nil
+             (lambda (target-frame saved-buffers)
+               (when (frame-live-p target-frame)
+                 (with-selected-frame target-frame
+                   (let* ((restored
+                           (save-window-excursion
+                             (delq nil
+                                   (mapcar (lambda (s)
+                                             (let ((buf (ignore-errors (activities--deserialize s))))
+                                               (when (buffer-live-p buf) buf)))
+                                           saved-buffers))))
+                          (window-bufs (mapcar #'window-buffer
+                                               (window-list target-frame 'no-minibuf)))
+                          (scratch (frame-parameter target-frame 'beframe-scratch))
+                          (keep (delete-dups
+                                 (seq-filter #'buffer-live-p
+                                             (append window-bufs
+                                                     restored
+                                                     (when scratch (list scratch))
+                                                     (beframe--get-buffers-global)))))
+                          (to-remove (seq-difference
+                                      (beframe--get-buffers-public target-frame)
+                                      keep)))
+                     (when to-remove
+                       (beframe--modify-buffer-list target-frame :unassume to-remove t))
+                     (when restored
+                       (beframe--modify-buffer-list target-frame :assume restored t))))))
+             frame saved))))))
 
   (advice-add #'activities-state :filter-return #'my/activities-save-beframe-buffers)
   (advice-add #'activities-set :after #'my/activities-restore-beframe-buffers)

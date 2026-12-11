@@ -5,14 +5,13 @@ application/vnd.oasis.opendocument.text=org.onlyoffice.desktopeditors.desktop
 application/vnd.ms-excel=org.onlyoffice.desktopeditors.desktop
 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.onlyoffice.desktopeditors.desktop
 application/vnd.oasis.opendocument.spreadsheet=org.onlyoffice.desktopeditors.desktop
-text/html=app.zen_browser.zen.desktop
-x-scheme-handler/http=one.ablaze.floorp.desktop
-x-scheme-handler/https=one.ablaze.floorp.desktop
-x-scheme-handler/about=app.zen_browser.zen.desktop
-x-scheme-handler/unknown=app.zen_browser.zen.desktop
+text/html=org.mozilla.firefox.desktop
+x-scheme-handler/http=org.mozilla.firefox.desktop
+x-scheme-handler/https=org.mozilla.firefox.desktop
+x-scheme-handler/about=org.mozilla.firefox.desktop
+x-scheme-handler/unknown=org.mozilla.firefox.desktop
 application/pdf=org.gnome.Papers.desktop
 
 [Added Associations]
-application/pdf=org.gnome.Papers.desktop;
 x-scheme-handler/http=one.ablaze.floorp.desktop;
 x-scheme-handler/https=one.ablaze.floorp.desktop;
